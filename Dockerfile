@@ -18,7 +18,8 @@ ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=8080 \
     TEMPO_URL=http://tempo:3200 \
-    APP_VERSION=${VERSION}
+    APP_VERSION=${VERSION} \
+    AUTH_EMAIL_HEADER=x-forwarded-email
 COPY package.json ./
 COPY server server
 COPY --from=build /app/dist dist

@@ -3,7 +3,8 @@
  *
  * - Exposes only the Tempo endpoints the UI uses, at the same paths Tempo has, so the
  *   frontend talks to this server exactly as it would talk to Tempo.
- * - Every API request goes through `authenticate()`, the single place to add auth later.
+ * - Every API request goes through `authenticate()`, which requires the identity header set by
+ *   the auth proxy in front (AUTH_EMAIL_HEADER), when configured.
  * - In production it also serves the built frontend from dist/.
  *
  * Runs directly with Node ≥ 23 (built-in TypeScript type stripping): `node server/index.ts`.
@@ -21,6 +22,16 @@ const HOST = process.env.HOST ?? '127.0.0.1';
 const STATIC_DIR = resolve(import.meta.dirname, '../dist');
 const SERVE_STATIC = process.env.SERVE_STATIC !== '0';
 const TIMEOUT_MS = Number(process.env.TEMPO_TIMEOUT_MS ?? 120_000);
+/**
+ * Request header carrying the user's email, set by the auth proxy in front (oauth2-proxy:
+ * X-Forwarded-Email). When set, /api/* requests without it are rejected. Empty = no auth (local dev).
+ */
+const AUTH_EMAIL_HEADER = (process.env.AUTH_EMAIL_HEADER ?? '').trim().toLowerCase();
+/** Optional extra check on top of the proxy's own, e.g. "example.com,example.org" */
+const ALLOWED_EMAIL_DOMAINS = (process.env.ALLOWED_EMAIL_DOMAINS ?? '')
+  .split(',')
+  .map((d) => d.trim().toLowerCase().replace(/^@/, ''))
+  .filter(Boolean);
 
 /* ---------- auth ---------- */
 
@@ -28,11 +39,29 @@ interface AuthResult {
   ok: boolean;
   status?: number;
   message?: string;
+  /** Who is asking; undefined when auth is off */
+  email?: string;
+  user?: string;
 }
 
-/** Placeholder: allow everything. Replace with real authentication. */
-async function authenticate(_req: IncomingMessage): Promise<AuthResult> {
-  return { ok: true };
+const header = (req: IncomingMessage, name: string) => {
+  const v = req.headers[name];
+  return (Array.isArray(v) ? v[0] : v)?.trim() || undefined;
+};
+
+/**
+ * Login itself is the auth proxy's job (oauth2-proxy in front, the only way into the pod).
+ * Here we only require the identity it forwards, so a missing or misconfigured proxy fails
+ * closed instead of open. Authorization (who may see what) belongs here too, when needed.
+ */
+async function authenticate(req: IncomingMessage): Promise<AuthResult> {
+  if (!AUTH_EMAIL_HEADER) return { ok: true };
+  const email = header(req, AUTH_EMAIL_HEADER)?.toLowerCase();
+  if (!email) return { ok: false, status: 401, message: 'Not signed in' };
+  if (ALLOWED_EMAIL_DOMAINS.length && !ALLOWED_EMAIL_DOMAINS.includes(email.split('@').pop() ?? '')) {
+    return { ok: false, status: 403, message: `${email} is not allowed to use Tempo Viewer` };
+  }
+  return { ok: true, email, user: header(req, 'x-forwarded-user') };
 }
 
 /* ---------- Tempo API allowlist ---------- */
@@ -142,6 +171,8 @@ const server = createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/')) {
       const auth = await authenticate(req);
       if (!auth.ok) return sendJson(res, auth.status ?? 401, { error: auth.message ?? 'Unauthorized' });
+      // Ours, not Tempo's: who the UI is signed in as
+      if (url.pathname === '/api/me') return sendJson(res, 200, { email: auth.email ?? null, user: auth.user ?? null, authEnabled: !!AUTH_EMAIL_HEADER });
       return proxyTempo(req, res, url);
     }
     if (SERVE_STATIC) return await serveStatic(res, url);
@@ -152,5 +183,10 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, HOST, () => console.log(`tempo-viewer backend on http://${HOST}:${PORT} → ${TEMPO_URL}`));
+server.listen(PORT, HOST, () =>
+  console.log(
+    `tempo-viewer backend on http://${HOST}:${PORT} → ${TEMPO_URL}` +
+      (AUTH_EMAIL_HEADER ? ` (identity from ${AUTH_EMAIL_HEADER}${ALLOWED_EMAIL_DOMAINS.length ? `, domains ${ALLOWED_EMAIL_DOMAINS.join(', ')}` : ''})` : ' (no auth)'),
+  ),
+);
 for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => server.close(() => process.exit(0)));

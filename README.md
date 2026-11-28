@@ -20,11 +20,17 @@ npm start            # backend serves dist/ and the API on :3300 (PORT or SERVER
 `server/index.ts` is a thin, dependency-free Node server between the browser and Tempo:
 
 - It exposes only the Tempo endpoints the UI uses, at the same paths Tempo has (`/api/search`, `/api/v2/traces/{id}`, `/api/v2/search/tags`, `/api/v2/search/tag/{tag}/values`, `/api/metrics/query_range`, `/api/status/buildinfo`). Unknown paths and unknown query parameters are dropped.
-- Every `/api/*` request passes through `authenticate()`. It currently allows everything and is the place to add auth.
+- Login is done by an auth proxy in front (oauth2-proxy with Google in our deployment). With `AUTH_EMAIL_HEADER` set (the image sets `x-forwarded-email`), every `/api/*` request must carry that header, or it gets a 401. So if the proxy is missing or misconfigured, requests are refused rather than let through. `ALLOWED_EMAIL_DOMAINS` optionally restricts it further. `authenticate()` is where per-user authorization would go.
+- `/api/me` returns the signed-in user, shown in the top bar with a "Sign out" link (`/oauth2/sign_out`, oauth2-proxy's own endpoint). When an API call gets a 401 (expired session, proxy started with `--api-route=^/api/`), the UI reloads the page once, which goes through the login.
+- `/healthz` is never authenticated.
 - Responses are streamed, and gzip from Tempo passes straight through (a 10k-span trace is about 8 MB of JSON, or 0.5 MB gzipped). A Tempo query is cancelled when the browser disconnects.
 - In production (`npm start`) it also serves `dist/`. In dev, Vite proxies `/api` to it.
 
-Environment: `TEMPO_URL` (default `http://localhost:3200`), `SERVER_PORT`/`PORT` (3300), `HOST` (127.0.0.1), `TEMPO_TIMEOUT_MS` (120000), `SERVE_STATIC=0` to serve only the API.
+Environment: `TEMPO_URL` (default `http://localhost:3200`), `SERVER_PORT`/`PORT` (3300), `HOST` (127.0.0.1), `TEMPO_TIMEOUT_MS` (120000), `AUTH_EMAIL_HEADER` (off), `ALLOWED_EMAIL_DOMAINS` (any), `SERVE_STATIC=0` to serve only the API.
+
+The Docker image defaults to `HOST=0.0.0.0`, `PORT=8080` and `AUTH_EMAIL_HEADER=x-forwarded-email`. To run it without a proxy in front, set `AUTH_EMAIL_HEADER=`.
+
+To try auth locally, run `AUTH_EMAIL_HEADER=x-forwarded-email` on the backend, and `DEV_AS_EMAIL=you@example.com` for Vite, which then adds the header the way the proxy would.
 
 ## Features
 

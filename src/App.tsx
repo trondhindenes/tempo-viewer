@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { getBuildInfo, getServices, normalizeTraceId, searchTraces } from './api';
+import { getBuildInfo, getMe, getServices, normalizeTraceId, searchTraces, type Me } from './api';
 import { Results, toResult, type ResultTrace } from './components/Results';
 import { SearchPanel } from './components/SearchPanel';
 import { ServiceOverview, type Drill } from './components/ServiceOverview';
@@ -22,19 +22,22 @@ interface SearchState {
 
 export function App() {
   const route = useRoute();
-  const [tempo, setTempo] = useState<{ ok: boolean; version?: string; error?: string }>();
+  const [tempo, setTempo] = useState<{ ok: boolean; version?: string; error?: string; label?: string }>();
   const [search, setSearch] = useState<SearchState | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const [colorsReady, setColorsReady] = useState(false);
+  const [me, setMe] = useState<Me | null>(null);
   useEffect(() => {
     const now = Date.now();
     getServices({ start: now - 7 * 86400e3, end: now })
       .then(seedServiceColors, () => {})
       .finally(() => setColorsReady(true));
+    getMe().then(setMe, () => {});
     getBuildInfo().then(
       (b) => setTempo({ ok: true, version: b.version }),
-      (e: Error) => setTempo({ ok: false, error: e.message }),
+      (e: Error & { status?: number }) =>
+        setTempo({ ok: false, error: e.message, label: e.status === 401 ? 'Not signed in' : e.status === 403 ? 'No access' : 'Tempo unreachable' }),
     );
   }, []);
 
@@ -127,8 +130,15 @@ export function App() {
         <TraceIdLookup />
         <span className={`tempo-status ${tempo ? (tempo.ok ? 'ok' : 'down') : ''}`} title={tempo?.error ?? 'Tempo connection'}>
           <span className="dot" />
-          {tempo ? (tempo.ok ? `Tempo ${tempo.version}` : 'Tempo unreachable') : 'Connecting…'}
+          {tempo ? (tempo.ok ? `Tempo ${tempo.version}` : tempo.label) : 'Connecting…'}
         </span>
+        {me?.email && (
+          <span className="user-menu">
+            <span title={me.user && me.user !== me.email ? me.user : undefined}>{me.email}</span>
+            {/* oauth2-proxy's endpoint: clears its session cookie */}
+            <a href="/oauth2/sign_out">Sign out</a>
+          </span>
+        )}
       </header>
 
       {route.page === 'trace' ? (

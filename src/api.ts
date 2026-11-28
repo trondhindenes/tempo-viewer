@@ -22,6 +22,7 @@ async function get<T>(path: string, params: Record<string, string | number | und
     if ((e as Error).name === 'AbortError') throw e;
     throw new TempoError(`Could not reach Tempo (${(e as Error).message})`);
   }
+  if (res.status === 401) handleSignedOut();
   if (!res.ok) {
     const body = (await res.text()).trim();
     // Tempo sends plain-text errors; our backend sends {"error": "..."}
@@ -34,6 +35,34 @@ async function get<T>(path: string, params: Record<string, string | number | und
     throw new TempoError(msg || `${res.status} ${res.statusText}`, res.status);
   }
   return res.json() as Promise<T>;
+}
+
+const RELOAD_KEY = 'tempo-viewer:authReloadAt';
+
+/**
+ * The auth proxy answers 401 (rather than redirecting to the login page) when the session has
+ * expired. Reloading the page goes through the proxy's login. Only once a minute, so a
+ * misconfigured setup shows an error instead of reloading forever.
+ */
+function handleSignedOut() {
+  try {
+    const last = Number(sessionStorage.getItem(RELOAD_KEY) ?? 0);
+    if (Date.now() - last < 60_000) return;
+    sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+  } catch {
+    return;
+  }
+  window.location.reload();
+}
+
+export interface Me {
+  email: string | null;
+  user: string | null;
+  authEnabled: boolean;
+}
+
+export function getMe(): Promise<Me> {
+  return get('/api/me');
 }
 
 const sec = (ms: number) => Math.floor(ms / 1000);
