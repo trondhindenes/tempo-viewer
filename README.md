@@ -76,3 +76,7 @@ To try auth locally, run `AUTH_EMAIL_HEADER=x-forwarded-email` on the backend, a
 | `src/components/` | Search panel, results and scatter, trace view, minimap, span detail, stats |
 
 All Tempo access goes through `src/api.ts`, which is the seam for a later Grafana plugin port (swap it for Grafana's datasource proxy).
+
+## License
+
+MIT, see [LICENSE](LICENSE).
