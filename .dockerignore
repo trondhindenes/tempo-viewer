@@ -1,0 +1,8 @@
+# Nothing local belongs in an image: dependencies and builds are made inside it.
+**/node_modules
+**/dist
+.git
+.github
+.env
+.envrc
+*.log
