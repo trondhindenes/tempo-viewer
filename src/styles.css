@@ -1166,11 +1166,24 @@ button.svc-tag.active {
 .wf-detail {
   position: relative;
   z-index: 1;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
+  display: flex;
   background: var(--bg);
-  padding: 10px 14px 12px;
   cursor: default;
+}
+.wf-detail-body {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 0 0 6px 6px;
+  border-top: 0;
+  background: var(--bg);
+  /* left: 1px border + 19px = toggle (16px) + row gap (4px), so .span-detail's bar sits under .svc-mark */
+  padding: 10px 14px 12px 19px;
+  margin: 0 8px 8px 0;
+}
+/* bar (3px) + 6px = mark (3px) + its margin (2px) + row gap (4px): title text starts under the service name */
+.wf-detail-body > .span-detail {
+  padding-left: 6px;
 }
 
 /* ---------- span detail ---------- */

@@ -15,19 +15,60 @@ const LAST_SERVICE_KEY = 'tempo-viewer:lastService';
 const HTTP_NAME = /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|TRACE|CONNECT)(\s|$)/;
 const HTTP_PREFIX = 'HTTP ';
 
+/** Display names for span.db.system.name values; others show as is */
+const DB_LABELS: Record<string, string> = {
+  mongodb: 'MongoDB',
+  postgresql: 'PostgreSQL',
+  mysql: 'MySQL',
+  mariadb: 'MariaDB',
+  'microsoft.sql_server': 'SQL Server',
+  mssql: 'SQL Server',
+  redis: 'Redis',
+  elasticsearch: 'Elasticsearch',
+  cassandra: 'Cassandra',
+  sqlite: 'SQLite',
+  oracle: 'Oracle',
+};
+const dbLabel = (system: string, op: string) => `${DB_LABELS[system] ?? system}.${op}`;
+
+interface DbGroup {
+  system: string;
+  op: string;
+  label: string;
+}
+
+/** Exact-match filter on top of the service filter, for tag value lookups */
+const scoped = (service: string, cond: string) => `{${service ? `resource.service.name=${JSON.stringify(service)} && ` : ''}${cond}}`;
+
 /**
- * HTTP span names embed the route ("GET api/orders/{id}"), which makes the list
- * explode. Collapse them to one entry per method (from span.http.request.method)
- * and keep every non-HTTP span name as is.
+ * Span names that embed a route or a target make the list explode: HTTP ("GET api/orders/{id}")
+ * and database calls ("find shop_db.orders"). Collapse HTTP to one entry per method
+ * (span.http.request.method) and database calls to one per system and operation
+ * (span.db.system.name + span.db.operation.name); the route or collection is a second, optional pick.
+ * Every other span name is kept as is.
  */
 async function loadOperations(service: string, range: TimeRange, signal: AbortSignal) {
   const q = serviceQuery(service);
-  const [names, methods] = await Promise.all([
+  const none = () => [] as string[];
+  const [names, methods, systems, dbNames] = await Promise.all([
     getTagValues('name', range, q, signal),
-    getTagValues('span.http.request.method', range, q, signal).catch(() => [] as string[]),
+    getTagValues('span.http.request.method', range, q, signal).catch(none),
+    getTagValues('span.db.system.name', range, q, signal).catch(none),
+    getTagValues('name', range, scoped(service, 'span.db.system.name != nil && span.db.operation.name != nil'), signal).catch(none),
   ]);
-  if (!methods.length) return { options: names, methods };
-  return { options: [...methods.map((m) => HTTP_PREFIX + m), ...names.filter((n) => !HTTP_NAME.test(n))], methods };
+  const db: DbGroup[] = (
+    await Promise.all(
+      systems.map((system) =>
+        getTagValues('span.db.operation.name', range, scoped(service, `span.db.system.name=${JSON.stringify(system)}`), signal)
+          .catch(none)
+          .then((ops) => ops.map((op) => ({ system, op, label: dbLabel(system, op) }))),
+      ),
+    )
+  ).flat();
+  // Only hide a DB span name when it's covered by a group (spans without db.operation.name stay listed)
+  const grouped = new Set(db.length ? dbNames : []);
+  const rest = names.filter((n) => !(methods.length && HTTP_NAME.test(n)) && !grouped.has(n));
+  return { options: [...methods.map((m) => HTTP_PREFIX + m), ...db.map((g) => g.label), ...rest], methods, db };
 }
 
 function useAsync<T>(fn: (signal: AbortSignal) => Promise<T>, deps: unknown[], initial: T) {
@@ -85,13 +126,21 @@ export function SearchPanel({ form, onSubmit, searching, prefill }: Props) {
   }, [f.lookback, f.start, f.end]);
 
   const services = useAsync((s) => getServices(range, s), [range.start, range.end], [] as string[]);
-  const operations = useAsync((s) => loadOperations(f.service, range, s), [f.service, range.start, range.end], { options: [] as string[], methods: [] as string[] });
-  const routes = useAsync(
+  const operations = useAsync((s) => loadOperations(f.service, range, s), [f.service, range.start, range.end], { options: [] as string[], methods: [] as string[], db: [] as DbGroup[] });
+  // Second pick under a grouped operation: HTTP routes, or the span names (collections) of a DB operation
+  const refine = useAsync(
     (s) =>
       f.httpMethod
-        ? getTagValues('span.http.route', range, `{${f.service ? `resource.service.name=${JSON.stringify(f.service)} && ` : ''}span.http.request.method=${JSON.stringify(f.httpMethod)}}`, s)
-        : Promise.resolve([] as string[]),
-    [f.service, f.httpMethod, range.start, range.end],
+        ? getTagValues('span.http.route', range, scoped(f.service, `span.http.request.method=${JSON.stringify(f.httpMethod)}`), s)
+        : f.dbOperation
+          ? getTagValues(
+              'name',
+              range,
+              scoped(f.service, `span.db.system.name=${JSON.stringify(f.dbSystem)} && span.db.operation.name=${JSON.stringify(f.dbOperation)}`),
+              s,
+            )
+          : Promise.resolve([] as string[]),
+    [f.service, f.httpMethod, f.dbSystem, f.dbOperation, range.start, range.end],
     [] as string[],
   );
   const tagKeys = useAsync((s) => getTagKeys(f.service, range, s), [f.service, range.start], [] as string[]);
@@ -123,7 +172,7 @@ export function SearchPanel({ form, onSubmit, searching, prefill }: Props) {
           <span>Service</span>
           <Combobox
             value={f.service}
-            onChange={(v) => setF((p) => ({ ...p, service: v, operation: '', httpMethod: '', route: '' }))}
+            onChange={(v) => setF((p) => ({ ...p, service: v, operation: '', httpMethod: '', route: '', dbSystem: '', dbOperation: '' }))}
             options={services.data}
             loading={services.loading}
             placeholder={services.loading ? 'Loading…' : `Any service (${services.data.length})`}
@@ -135,11 +184,14 @@ export function SearchPanel({ form, onSubmit, searching, prefill }: Props) {
         <label className="field">
           <span>Operation</span>
           <Combobox
-            value={f.httpMethod ? HTTP_PREFIX + f.httpMethod : f.operation}
+            value={f.httpMethod ? HTTP_PREFIX + f.httpMethod : f.dbOperation ? dbLabel(f.dbSystem, f.dbOperation) : f.operation}
             onChange={(v) => {
+              const cleared = { operation: '', httpMethod: '', route: '', dbSystem: '', dbOperation: '' };
               const m = v.startsWith(HTTP_PREFIX) ? v.slice(HTTP_PREFIX.length) : '';
-              if (m && operations.data.methods.includes(m)) setF((p) => ({ ...p, httpMethod: m, operation: '', route: '' }));
-              else setF((p) => ({ ...p, operation: v, httpMethod: '', route: '' }));
+              const g = operations.data.db.find((d) => d.label === v);
+              if (m && operations.data.methods.includes(m)) setF((p) => ({ ...p, ...cleared, httpMethod: m }));
+              else if (g) setF((p) => ({ ...p, ...cleared, dbSystem: g.system, dbOperation: g.op }));
+              else setF((p) => ({ ...p, ...cleared, operation: v }));
             }}
             options={operations.data.options}
             loading={operations.loading}
@@ -156,12 +208,28 @@ export function SearchPanel({ form, onSubmit, searching, prefill }: Props) {
             <Combobox
               value={f.route}
               onChange={(v) => set('route', v)}
-              options={routes.data}
-              loading={routes.loading}
-              placeholder={routes.loading ? 'Loading…' : `All ${f.httpMethod} routes (${routes.data.length})`}
+              options={refine.data}
+              loading={refine.loading}
+              placeholder={refine.loading ? 'Loading…' : `All ${f.httpMethod} routes (${refine.data.length})`}
               emptyLabel={`All ${f.httpMethod} routes`}
               allowCustom
               ariaLabel="Route"
+            />
+          </label>
+        )}
+
+        {f.dbOperation && (
+          <label className="field">
+            <span>Collection</span>
+            <Combobox
+              value={f.operation}
+              onChange={(v) => set('operation', v)}
+              options={refine.data}
+              loading={refine.loading}
+              placeholder={refine.loading ? 'Loading…' : `All ${f.dbOperation} calls (${refine.data.length})`}
+              emptyLabel={`All ${f.dbOperation} calls`}
+              allowCustom
+              ariaLabel="Collection"
             />
           </label>
         )}

@@ -41,6 +41,8 @@ export const DEFAULT_FORM: SearchForm = {
   operation: '',
   httpMethod: '',
   route: '',
+  dbSystem: '',
+  dbOperation: '',
   tags: [],
   lookback: '1h',
   minDuration: '',
@@ -59,6 +61,7 @@ export function formToParams(f: SearchForm): URLSearchParams {
     if (f.operation) p.set('operation', f.operation);
     if (f.httpMethod) p.set('method', f.httpMethod);
     if (f.route) p.set('route', f.route);
+    if (f.dbSystem && f.dbOperation) p.set('db', `${f.dbSystem}|${f.dbOperation}`);
     for (const t of f.tags) if (t.key) p.append('tag', `${t.key}|${t.op}|${t.value}`);
     if (f.minDuration) p.set('minDuration', f.minDuration);
     if (f.maxDuration) p.set('maxDuration', f.maxDuration);
@@ -79,8 +82,11 @@ export function paramsToForm(p: URLSearchParams): SearchForm {
     const [key, op, ...rest] = raw.split('|');
     return { key, op: OPS.includes(op as TagOp) ? (op as TagOp) : '=', value: rest.join('|') };
   });
+  const [dbSystem = '', dbOperation = ''] = (p.get('db') ?? '').split('|');
   return {
     ...DEFAULT_FORM,
+    dbSystem: dbOperation ? dbSystem : '',
+    dbOperation: dbSystem ? dbOperation : '',
     service: p.get('service') ?? '',
     operation: p.get('operation') ?? '',
     httpMethod: p.get('method') ?? '',

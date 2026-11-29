@@ -56,6 +56,10 @@ export function buildTraceQL(f: SearchForm): string {
   if (f.operation) conds.push(`name = ${JSON.stringify(f.operation)}`);
   if (f.httpMethod) conds.push(`span.http.request.method = ${JSON.stringify(f.httpMethod)}`);
   if (f.route) conds.push(`span.http.route = ${JSON.stringify(f.route)}`);
+  if (f.dbSystem && f.dbOperation) {
+    conds.push(`span.db.system.name = ${JSON.stringify(f.dbSystem)}`);
+    conds.push(`span.db.operation.name = ${JSON.stringify(f.dbOperation)}`);
+  }
   for (const t of f.tags) {
     const c = tagCondition(t);
     if (c) conds.push(c);

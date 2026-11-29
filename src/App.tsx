@@ -95,6 +95,8 @@ export function App() {
       operation: d.operation ?? '',
       httpMethod: '',
       route: '',
+      dbSystem: '',
+      dbOperation: '',
       // The overview counts errors on the service's own spans, so filter at span level
       // (the "only traces with errors" checkbox is trace-level)
       errorsOnly: false,

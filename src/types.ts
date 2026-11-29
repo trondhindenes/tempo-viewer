@@ -90,6 +90,10 @@ export interface SearchForm {
   httpMethod: string;
   /** span.http.route, only offered once a method is picked */
   route: string;
+  /** span.db.system.name, e.g. mongodb; set together with dbOperation */
+  dbSystem: string;
+  /** span.db.operation.name, e.g. find. A pick in the collection list narrows it via `operation` (the exact span name) */
+  dbOperation: string;
   tags: TagFilter[];
   /** e.g. "1h", or "custom" */
   lookback: string;

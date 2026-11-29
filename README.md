@@ -37,6 +37,7 @@ To try auth locally, run `AUTH_EMAIL_HEADER=x-forwarded-email` on the backend, a
 **Search**
 - Service → operation → tags (autocompleted keys and values from Tempo, with `= != =~ !~ > >= < <=`), min/max duration, errors only, lookback or custom range, limit.
 - HTTP operations are grouped by method (`span.http.request.method`), so the list shows "HTTP GET" and similar instead of one entry per path. Picking a method shows an optional **Route** filter (`span.http.route`).
+- Database calls are grouped the same way, by system and operation (`span.db.system.name` + `span.db.operation.name`), e.g. "MongoDB.find" instead of one entry per collection. Picking one shows an optional **Collection** filter, which lists the span names in that group. DB spans without `db.operation.name` stay listed as they are.
 - "Only traces with errors" works at trace level (`{…} && { status = error }`), matching the red markers in the list. For errors on the matched spans themselves, add a `status = error` tag.
 - "Only traces started by this service" adds `rootServiceName = "<service>"`, so traces where the service was only called by another service are skipped.
 - Searches use `with (most_recent=true)`. Without it Tempo returns the first N traces it finds rather than the newest.

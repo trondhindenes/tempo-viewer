@@ -668,9 +668,9 @@ function SpanRow({ span: s, trace, pct, collapsed, open, focused, match, dim, cr
         onClick={onToggleOpen}
       >
         <div className="name-col" title={`${s.service} · ${s.name}`}>
-          <span className="indent" style={{ width: s.depth * 14 }}>
+          <span className="indent" style={{ width: s.depth * INDENT_PX }}>
             {Array.from({ length: s.depth }, (_, i) => (
-              <i key={i} style={{ left: i * 14 + 6 }} />
+              <i key={i} style={{ left: i * INDENT_PX + 6 }} />
             ))}
           </span>
           {s.children.length ? (
@@ -721,7 +721,7 @@ function SpanRow({ span: s, trace, pct, collapsed, open, focused, match, dim, cr
         </div>
       </div>
       {open && (
-        <DetailPanel id={s.spanId} onHeight={onDetailHeight}>
+        <DetailPanel id={s.spanId} depth={s.depth} onHeight={onDetailHeight}>
           <SpanDetail span={s} trace={trace} onSelect={onSelect} />
         </DetailPanel>
       )}
@@ -729,8 +729,15 @@ function SpanRow({ span: s, trace, pct, collapsed, open, focused, match, dim, cr
   );
 }
 
-/** Reports its height so the virtualized waterfall can place the rows below it */
-function DetailPanel({ id, onHeight, children }: { id: string; onHeight: (id: string, h: number) => void; children: React.ReactNode }) {
+const INDENT_PX = 14;
+/** Deep spans stop indenting their detail panel here, so it keeps a usable width */
+const MAX_DETAIL_DEPTH = 12;
+
+/**
+ * Indented to the span's depth, with the tree's guide lines running through the gap, so the panel
+ * hangs under its own span. Reports its height so the virtualized waterfall can place the rows below it.
+ */
+function DetailPanel({ id, depth, onHeight, children }: { id: string; depth: number; onHeight: (id: string, h: number) => void; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -740,9 +747,17 @@ function DetailPanel({ id, onHeight, children }: { id: string; onHeight: (id: st
     ro.observe(el);
     return () => ro.disconnect();
   }, [id, onHeight]);
+  const d = Math.min(depth, MAX_DETAIL_DEPTH);
   return (
     <div className="wf-detail" ref={ref} onClick={(e) => e.stopPropagation()}>
-      {children}
+      {/* Same geometry as the row: name-col padding (6px) + depth × indent + the row's flex gap (4px),
+          so the box starts at the span's toggle, and its colored bar lines up with the span's color mark */}
+      <span className="indent" style={{ width: 6 + d * INDENT_PX + 4 }} aria-hidden>
+        {Array.from({ length: d }, (_, i) => (
+          <i key={i} style={{ left: 6 + i * INDENT_PX + 6 }} />
+        ))}
+      </span>
+      <div className="wf-detail-body">{children}</div>
     </div>
   );
 }
