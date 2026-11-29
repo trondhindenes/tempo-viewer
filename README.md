@@ -55,6 +55,7 @@ To try auth locally, run `AUTH_EMAIL_HEADER=x-forwarded-email` on the backend, a
 
 **Trace**
 - A waterfall with collapse/expand, collapse to depth 1–4, and a resizable name column. Only the rows on screen are rendered, so a 10k-span trace opens in about the time Tempo takes to return it.
+- A small icon before each operation shows what kind of call it is (HTTP, MongoDB, other databases, messaging such as RabbitMQ, MCP, AI, RPC), from the span's semantic-convention attributes. Hover for the type.
 - The toolbar (find, error navigation with ↑/↓ and "Error n of m", collapse, critical path) stays pinned while you scroll.
 - A minimap: drag to zoom into a time window, double-click to reset. Double-clicking a span zooms to it.
 - Span details: attributes, resource, events (with exception and stack trace rendering), links, self time, and a link to the parent.

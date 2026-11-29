@@ -1,3 +1,4 @@
+import { SpanIcon } from './SpanIcon';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getTrace, normalizeTraceId } from '../api';
 import { fmtDateTime, fmtDuration, niceTicks, serviceColor } from '../format';
@@ -690,6 +691,7 @@ function SpanRow({ span: s, trace, pct, collapsed, open, focused, match, dim, cr
           <span className="svc-mark" style={{ background: color }} />
           {isErr && <span className="err-icon" title={s.status.message ?? 'Error'}>!</span>}
           <span className={`svc ${serviceChanged ? '' : 'same'}`}>{s.service}</span>
+          <SpanIcon span={s} />
           <span className="op">{s.name}</span>
           {collapsed && <span className="pill subtle">+{s.descendants}</span>}
           {s.orphan && (

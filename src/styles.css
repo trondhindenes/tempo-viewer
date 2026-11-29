@@ -1581,3 +1581,16 @@ button.svc-tag.active {
     display: none;
   }
 }
+
+/* ---------- span type icons ---------- */
+.span-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-2);
+}
+.span-icon.t-mongodb { color: #3f9a4a; }
+.span-icon.t-messaging { color: #e07a2e; }
+.span-icon.t-http { color: #4f7cff; }
+.span-icon.t-db { color: #8a63d2; }
+.span-icon.t-mcp,
+.span-icon.t-genai { color: #c2569b; }
