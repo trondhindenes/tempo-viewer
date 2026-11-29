@@ -1104,6 +1104,14 @@ button.svc-tag.active {
   color: var(--text-2);
   min-width: 0;
 }
+/* What the span talked to (HTTP host, exchange, queue); gives way before the span name does */
+.op-target {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-3);
+  min-width: 0;
+  flex-shrink: 4;
+}
 .err-icon {
   display: inline-grid;
   place-items: center;

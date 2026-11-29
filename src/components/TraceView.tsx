@@ -2,7 +2,7 @@ import { SpanIcon } from './SpanIcon';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getTrace, normalizeTraceId } from '../api';
 import { fmtDateTime, fmtDuration, niceTicks, serviceColor } from '../format';
-import { criticalPath, parseTrace, spanMatches } from '../model';
+import { criticalPath, spanTarget, parseTrace, spanMatches } from '../model';
 import type { Span, Trace } from '../types';
 import { Minimap } from './Minimap';
 import { useWidth } from './Scatter';
@@ -661,6 +661,7 @@ function SpanRow({ span: s, trace, pct, collapsed, open, focused, match, dim, cr
   const labelLeft = cr > 75;
   const parent = s.parentSpanId ? trace.byId.get(s.parentSpanId) : undefined;
   const serviceChanged = !parent || parent.service !== s.service;
+  const target = spanTarget(s);
 
   return (
     <>
@@ -693,6 +694,11 @@ function SpanRow({ span: s, trace, pct, collapsed, open, focused, match, dim, cr
           <span className={`svc ${serviceChanged ? '' : 'same'}`}>{s.service}</span>
           <SpanIcon span={s} />
           <span className="op">{s.name}</span>
+          {target && (
+            <span className="op-target" title={`${target.source}: ${target.text}`}>
+              {target.arrow} {target.text}
+            </span>
+          )}
           {collapsed && <span className="pill subtle">+{s.descendants}</span>}
           {s.orphan && (
             <span className="pill warn" title={`Parent ${s.parentSpanId} is not in this trace`}>

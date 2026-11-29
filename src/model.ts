@@ -283,3 +283,49 @@ export function spanMatches(s: Span, needle: string): boolean {
 export function getAttr(s: Span, key: string): AttrValue | undefined {
   return s.attributes.find((a) => a.key === key)?.value;
 }
+
+export interface SpanTarget {
+  text: string;
+  /** "→" for where a call or message went, "←" for where a consumed message came from */
+  arrow: '→' | '←';
+  /** Attribute(s) it was read from, for the tooltip */
+  source: string;
+}
+
+const attrStr = (s: Span, ...keys: string[]) => {
+  for (const k of keys) {
+    const v = getAttr(s, k);
+    if (v != null && v !== '') return String(v);
+  }
+  return undefined;
+};
+
+/**
+ * What a span talked to, shown after names like "GET" or "rabbitmq.publish" that don't say:
+ * - HTTP client: server.address (plus the port unless 80/443)
+ * - message publish: the exchange (RabbitMQ) or destination
+ * - message consume: the queue (RabbitMQ) or destination
+ * Undefined for other spans, or when the name already contains it.
+ */
+export function spanTarget(s: Span): SpanTarget | undefined {
+  let t: SpanTarget | undefined;
+  if (s.kind === 'client' && attrStr(s, 'http.request.method', 'http.method')) {
+    const host = attrStr(s, 'server.address', 'net.peer.name');
+    const port = attrStr(s, 'server.port', 'net.peer.port');
+    if (host) t = { text: port && port !== '80' && port !== '443' ? `${host}:${port}` : host, arrow: '→', source: 'server.address' };
+  } else if (attrStr(s, 'messaging.system')) {
+    const op = attrStr(s, 'messaging.operation.type', 'messaging.operation.name', 'messaging.operation');
+    const consuming = s.kind === 'consumer' || op === 'receive' || op === 'process' || op === 'consume' || op === 'deliver';
+    const publishing = s.kind === 'producer' || op === 'publish' || op === 'send' || op === 'create';
+    if (consuming) {
+      const q = attrStr(s, 'messaging.rabbitmq.queue');
+      const d = q ?? attrStr(s, 'messaging.destination.name');
+      if (d) t = { text: d, arrow: '←', source: q ? 'messaging.rabbitmq.queue' : 'messaging.destination.name' };
+    } else if (publishing) {
+      const x = attrStr(s, 'messaging.rabbitmq.exchange');
+      const d = x ?? attrStr(s, 'messaging.destination.name');
+      if (d) t = { text: d, arrow: '→', source: x ? 'messaging.rabbitmq.exchange' : 'messaging.destination.name' };
+    }
+  }
+  return t && !s.name.includes(t.text) ? t : undefined;
+}
