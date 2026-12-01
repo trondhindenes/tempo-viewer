@@ -2,6 +2,10 @@
 
 A Jaeger-style trace viewer for Grafana Tempo. You start from a service, narrow down by operation, tags and duration, and then dig into a trace.
 
+![Search results with duration scatter plot](docs/search.png)
+
+![Trace timeline with span details](docs/trace.png)
+
 ## Run
 
 Needs Node ≥ 23.6 (the backend is TypeScript run directly by Node, with no build step).
