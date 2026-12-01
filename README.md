@@ -86,4 +86,4 @@ All Tempo access goes through `src/api.ts`, which is the seam for a later Grafan
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE.md](LICENSE.md).
